@@ -37,6 +37,12 @@ FOLLOW_DISTANCE = 0.25
 
 _last_driver_x = None  # normalised x of the driver's face centre last frame
 
+# Face crop for emotion reading: border added around the face (as a fraction
+# of the face size), and the smallest crop worth reading (the emotion model
+# itself works on 48x48 pictures).
+FACE_CROP_MARGIN = 0.1
+MIN_FACE_CROP_PX = 48
+
 
 def _pick_driver(faces):
     """The driver sits closest to the camera, so their face is the biggest.
@@ -94,6 +100,25 @@ def get_landmarks(frame):
         i: (int(lm.x * w), int(lm.y * h), lm.z)
         for i, lm in enumerate(landmarks)
     }
+
+
+def crop_face(frame, landmarks, margin=FACE_CROP_MARGIN):
+    """Cut the driver's face (the face the landmarks belong to) out of the
+    frame, with a small border, so emotion reading only ever looks at the
+    driver and never at a passenger. Returns None if the face is too small
+    or outside the picture."""
+    if not landmarks:
+        return None
+    xs = [p[0] for p in landmarks.values()]
+    ys = [p[1] for p in landmarks.values()]
+    x1, x2, y1, y2 = min(xs), max(xs), min(ys), max(ys)
+    pad_x, pad_y = int((x2 - x1) * margin), int((y2 - y1) * margin)
+    h, w = frame.shape[:2]
+    x1, x2 = max(x1 - pad_x, 0), min(x2 + pad_x, w)
+    y1, y2 = max(y1 - pad_y, 0), min(y2 + pad_y, h)
+    if x2 - x1 < MIN_FACE_CROP_PX or y2 - y1 < MIN_FACE_CROP_PX:
+        return None
+    return frame[y1:y2, x1:x2].copy()
 
 
 def draw_landmarks(frame, landmarks):

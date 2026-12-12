@@ -22,7 +22,7 @@ from src.vision.calibration import run_calibration, load_profile, valid_driver_n
 from src.data.db import create_tables, start_session, log_event, end_session
 
 # --- IMPORT TEAM AI MODELS ---
-from src.vision.face_mesh import get_landmarks, reset as reset_face_tracking
+from src.vision.face_mesh import get_landmarks, crop_face, reset as reset_face_tracking
 from src.vision.lighting import detect_face, eyes_covered, light_notice
 from src.vision.eye_ear import compute_ear, LEFT_EYE, RIGHT_EYE, CLOSED_RATIO
 from src.vision.mouth_mar import compute_mar
@@ -98,15 +98,17 @@ _emotion_thread = None
 _emotion_result = {"emotion": None, "seq": 0}  # seq goes up each time a reading finishes
 
 
-def emotion_async(frame):
+def emotion_async(face):
     """Run DeepFace on a background thread so the camera loop never waits for it.
-    Skips the request if the previous reading is still running."""
+    `face` is the driver's face cut out of the frame (crop_face), so a
+    passenger's face is never read. Skips the request if the previous
+    reading is still running."""
     global _emotion_thread
     if _emotion_thread is not None and _emotion_thread.is_alive():
         return
 
     def work():
-        _emotion_result["emotion"] = detect_emotion(frame)["emotion"]
+        _emotion_result["emotion"] = detect_emotion(face, face_cropped=True)["emotion"]
         _emotion_result["seq"] += 1
 
     _emotion_thread = threading.Thread(target=work, args=(), daemon=True)
@@ -251,10 +253,14 @@ def run_driving_loop(driver_name, profile, cap):
         no_face_sec = time.time() - no_face_since if no_face_since is not None else 0.0
 
         # Emotion: started every EMOTION_EVERY_SEC seconds in the background,
-        # only while a face is visible (otherwise DeepFace guesses at the
-        # whole picture). Each finished reading is picked up once.
+        # only while a face is visible, and only on the driver's own face
+        # (cut out of the frame using the tracked landmarks) - given the whole
+        # frame, DeepFace read the passenger's face in 9 of 12 two-face test
+        # pictures. Each finished reading is picked up once.
         if landmarks and time.time() - last_emotion_at >= EMOTION_EVERY_SEC:
-            emotion_async(frame.copy())
+            driver_face = crop_face(frame, landmarks)
+            if driver_face is not None:
+                emotion_async(driver_face)
             last_emotion_at = time.time()
         if _emotion_result["seq"] != emotion_seq_seen:
             emotion_seq_seen = _emotion_result["seq"]

@@ -46,13 +46,13 @@ webcam and speakers.
 | **Yawning** | Mouth Aspect Ratio (MAR) from the inner lip edge (3 upper/lower pairs over the mouth width); the mouth must stay wide open for 1.5 s; 3+ yawns within 5 minutes count as frequent yawning | `src/vision/mouth_mar.py`, `src/brain/fusion.py` |
 | **Looking away** | Head yaw / pitch from a 6-point PnP solve (OpenCV `solvePnP`), measured relative to the driver's calibrated straight-ahead position | `src/vision/head_pose.py` |
 | **Phone usage** | YOLOv8n object detection, restricted to the COCO "cell phone" class, timed in seconds; mounted phones and phones out of the driver's reach are ignored | `src/vision/phone_yolo.py`, `src/brain/phone_filter.py` |
-| **Emotional state** | DeepFace emotion analysis (angry, fear, sad, surprise raise the risk); only while the face is visible, and only after two readings in a row agree | `src/brain/emotion_detection.py` |
+| **Emotional state** | DeepFace emotion analysis (angry, fear, sad, surprise raise the risk); read only from the driver's own face (cut out of the frame, so never a passenger's), only while the face is visible, and only after two readings in a row agree | `src/brain/emotion_detection.py` |
 
 All face-based signals come from **MediaPipe Face Landmarker** (478 facial
 landmarks per frame). It looks for up to 3 faces and picks the driver: the
 biggest face (closest to the camera) at the start of a drive, and after that
 the face nearest to where the driver was last seen, so a passenger leaning in
-can't take over.
+can't take over. The same face is cut out of the frame for emotion reading.
 
 **Lighting and sunglasses** (`src/vision/lighting.py`): if no face is found
 in a dark frame, the app tries again on a brightened copy (CLAHE contrast
@@ -344,7 +344,7 @@ python src/data/db.py                  # creates the DB and writes sample rows
 
 ## Automated tests
 
-The `tests/` folder has 85 automated tests. They need no webcam: the camera,
+The `tests/` folder has 88 automated tests. They need no webcam: the camera,
 clock and models are replaced by small stand-ins where needed.
 
 ```bash
@@ -358,7 +358,7 @@ python -m pytest -q tests
 | `test_phone_filter.py` | Held vs mounted phone, passenger's phone |
 | `test_lighting.py` | Dark-frame retry, light warnings, sunglasses check |
 | `test_vision_math.py` | Eye (EAR) and mouth (MAR) formulas |
-| `test_face_choice.py` | Picking the driver's face when several faces are visible |
+| `test_face_choice.py` | Picking the driver's face when several faces are visible, and cutting it out for emotion reading |
 | `test_head_pose.py` | Head angle relative to the calibrated position (real face points) |
 | `test_db.py` | History columns and upgrading older databases |
 | `test_dashboard.py` | Dashboard pages: status names, cause, reasons, score, camera-lost rows, older rows |
@@ -478,8 +478,6 @@ It only reads the database and is reachable only from this computer.
   closure-over-time measure (PERCLOS) is planned.
 - Looking down at a phone with only the eyes (head still straight) isn't
   detected; this needs gaze tracking from the iris landmarks.
-- DeepFace finds faces on its own, so with a passenger in view the emotion
-  may be read from the passenger's face.
 - Anything that holds the mouth wide open for 1.5+ seconds (singing, a long
   laugh) counts as a yawn, and three of those within 5 minutes give a
   `Frequent yawning` warning.
@@ -500,8 +498,8 @@ It only reads the database and is reachable only from this computer.
 **Done:** all detection and alert logic — seconds-based timers for every sign,
 escalating and repeating alarms, per-driver calibration (eyes, mouth, head
 angle), mounted and passenger phone filtering, driver face tracking, low-light
-retry, sunglasses check, frequent-yawning warning, camera-loss handling and
-full event history.
+retry, sunglasses check, frequent-yawning warning, driver-only emotion
+reading, camera-loss handling and full event history.
 
 **Next:**
 

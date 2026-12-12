@@ -288,12 +288,13 @@ The first run therefore needs an internet connection.
 
 ## Running the app
 
-Run from the **repository root**, because the sound files, profiles and
-database use paths relative to it:
-
 ```bash
 python app.py
 ```
+
+The sounds, models, driver profiles and database are all found relative to
+the project folder, so the app can also be started from another folder
+(e.g. `python path/to/app.py`).
 
 1. Enter the driver's name (press Enter for `Driver`). Up to 40 letters
    (any language), digits, spaces, `-` or `_`; the app asks again for

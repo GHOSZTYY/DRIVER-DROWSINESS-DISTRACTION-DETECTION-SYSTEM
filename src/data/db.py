@@ -2,8 +2,12 @@ import sqlite3
 import os
 from datetime import datetime
 
+# Anchor to the project root (this file lives at <root>/src/data/db.py) so the
+# DB path is correct regardless of the process's current working directory.
+_PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+
 # Database file lives in the data/sessions folder
-DB_PATH = os.path.join("data", "sessions", "driver_safety.db")
+DB_PATH = os.path.join(_PROJECT_ROOT, "data", "sessions", "driver_safety.db")
 
 
 def get_connection():

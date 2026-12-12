@@ -12,8 +12,13 @@ from src.vision.mouth_mar import compute_mar
 from src.vision.head_pose import get_pose
 from src.vision.lighting import detect_face, eyes_covered
 
+# Anchor to the project root (this file lives at <root>/src/vision/calibration.py)
+# so profiles land in the same place regardless of the process's cwd.
+_PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+_PROFILES_DIR = os.path.join(_PROJECT_ROOT, 'data', 'profiles')
+
 # Ensure the profiles directory exists
-os.makedirs('data/profiles', exist_ok=True)
+os.makedirs(_PROFILES_DIR, exist_ok=True)
 
 # Bumped whenever the measurements change meaning; older profiles must be redone.
 PROFILE_VERSION = 4  # 4: mouth openness (MAR) now measured on the inner lips
@@ -137,10 +142,12 @@ def run_calibration(driver_name, cap, duration_sec=5, window_name="Driver Safety
     }
 
     # Save as JSON
-    file_path = f'data/profiles/{driver_name}.json'
+    file_path = os.path.join(_PROFILES_DIR, f'{driver_name}.json')
+    if os.path.exists(file_path):
+        print(f"Overwriting existing profile for {driver_name}.")
     with open(file_path, 'w') as f:
         json.dump(data, f)
-        
+
     return data
 
 def load_profile(driver_name):
@@ -148,7 +155,7 @@ def load_profile(driver_name):
     Returns None if there is no profile, or if it was made by an older
     version of the app or without a detected face (it must be redone)."""
     _check_name(driver_name)
-    file_path = f'data/profiles/{driver_name}.json'
+    file_path = os.path.join(_PROFILES_DIR, f'{driver_name}.json')
     if os.path.exists(file_path):
         with open(file_path, 'r') as f:
             data = json.load(f)

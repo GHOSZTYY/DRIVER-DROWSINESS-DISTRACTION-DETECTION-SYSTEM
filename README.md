@@ -28,6 +28,7 @@ webcam and speakers.
 - [Setup](#setup)
 - [Running the app](#running-the-app)
 - [Testing individual modules](#testing-individual-modules)
+- [Automated tests](#automated-tests)
 - [Session logging (SQLite)](#session-logging-sqlite)
 - [Configuration and tuning](#configuration-and-tuning)
 - [Known limitations](#known-limitations)
@@ -332,6 +333,30 @@ python src/alerts/voice.py             # speaks a test warning
 python src/alerts/sos.py               # sends a test SMS (needs .env)
 python src/data/db.py                  # creates the DB and writes sample rows
 ```
+
+---
+
+## Automated tests
+
+The `tests/` folder has 76 automated tests. They need no webcam: the camera,
+clock and models are replaced by small stand-ins where needed.
+
+```bash
+python -m pytest -q tests
+```
+
+| File | What it checks |
+|---|---|
+| `test_fusion.py` | Points and status for every warning sign, timers, cause, emotion cap |
+| `test_calibration.py` | Calibration accepted/rejected, median baseline, head angle, sunglasses, driver names |
+| `test_phone_filter.py` | Held vs mounted phone, passenger's phone |
+| `test_lighting.py` | Dark-frame retry, light warnings, sunglasses check |
+| `test_vision_math.py` | Eye (EAR) and mouth (MAR) formulas |
+| `test_face_choice.py` | Picking the driver's face when several faces are visible |
+| `test_head_pose.py` | Head angle relative to the calibrated position (real face points) |
+| `test_db.py` | History columns and upgrading older databases |
+
+Run them after every change; all of them should pass.
 
 ---
 

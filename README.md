@@ -43,7 +43,7 @@ webcam and speakers.
 | Signal | How it is measured | Module |
 |---|---|---|
 | **Eye closure** | Eye Aspect Ratio (EAR) from 6 landmarks per eye, compared with the driver's calibrated baseline | `src/vision/eye_ear.py` |
-| **Yawning** | Mouth Aspect Ratio (MAR) from the inner lip edge (3 upper/lower pairs over the mouth width); the mouth must stay wide open for 1.5 s | `src/vision/mouth_mar.py` |
+| **Yawning** | Mouth Aspect Ratio (MAR) from the inner lip edge (3 upper/lower pairs over the mouth width); the mouth must stay wide open for 1.5 s; 3+ yawns within 5 minutes count as frequent yawning | `src/vision/mouth_mar.py`, `src/brain/fusion.py` |
 | **Looking away** | Head yaw / pitch from a 6-point PnP solve (OpenCV `solvePnP`), measured relative to the driver's calibrated straight-ahead position | `src/vision/head_pose.py` |
 | **Phone usage** | YOLOv8n object detection, restricted to the COCO "cell phone" class, timed in seconds; mounted phones and phones out of the driver's reach are ignored | `src/vision/phone_yolo.py`, `src/brain/phone_filter.py` |
 | **Emotional state** | DeepFace emotion analysis (angry, fear, sad, surprise raise the risk); only while the face is visible, and only after two readings in a row agree | `src/brain/emotion_detection.py` |
@@ -118,6 +118,7 @@ The fusion engine gives points for each active warning sign:
 | Phone in view for 5+ seconds (confidence ≥ 0.5) | +5 |
 | Phone in view for 1–5 seconds | +3 |
 | Yawning (inner-lip MAR above 0.32, or baseline + 0.25 if higher, held for 1.5+ seconds) | +2 |
+| Frequent yawning: 3 or more yawns started within the last 5 minutes (stays while the yawns are recent) | +2 |
 | Emotion: angry or fear | +2 |
 | Emotion: sad or surprise | +1 |
 
@@ -147,12 +148,12 @@ monitoring camera is disconnected" (repeated every 6 s), logs the event
 The SOS placeholder is not triggered for this.
 
 Every alert also gets a **cause**: `Drowsiness` (eyes closed, face not
-visible, yawning), `Distraction` (phone, looking away) or both.
+visible, yawning, frequent yawning), `Distraction` (phone, looking away) or both.
 
 The on-screen HUD shows the driver name, FPS, current status with its cause
 and score (for example `DANGER (Distraction)  Score: 5`), the reasons behind
 it (for example `Phone detected, Looking away`), the latest emotion, and the
-total number of yawns this session.
+number of yawns (this session, and in the last 5 minutes).
 
 ---
 
@@ -343,7 +344,7 @@ python src/data/db.py                  # creates the DB and writes sample rows
 
 ## Automated tests
 
-The `tests/` folder has 80 automated tests. They need no webcam: the camera,
+The `tests/` folder has 85 automated tests. They need no webcam: the camera,
 clock and models are replaced by small stand-ins where needed.
 
 ```bash
@@ -352,7 +353,7 @@ python -m pytest -q tests
 
 | File | What it checks |
 |---|---|
-| `test_fusion.py` | Points and status for every warning sign, timers, cause, emotion cap |
+| `test_fusion.py` | Points and status for every warning sign, timers, frequent yawning, cause, emotion cap |
 | `test_calibration.py` | Calibration accepted/rejected, median baseline, head angle, sunglasses, driver names |
 | `test_phone_filter.py` | Held vs mounted phone, passenger's phone |
 | `test_lighting.py` | Dark-frame retry, light warnings, sunglasses check |
@@ -440,6 +441,7 @@ It only reads the database and is reachable only from this computer.
 | `YAWN_MIN_MAR` / `YAWN_ABOVE_BASELINE` | `app.py` | 0.32 / +0.25 | Mouth openness that counts as yawn-wide |
 | `YAWN_MIN_SEC` | `app.py` | 1.5 s | How long the mouth must stay yawn-wide (filters out talking) |
 | `YAWN_EYE_IGNORE_SEC` | `app.py` | 6 s | Eye closure is ignored this long during a yawn (eyes squint when yawning) |
+| `FREQUENT_YAWN_COUNT` / `FREQUENT_YAWN_WINDOW_SEC` | `src/brain/fusion.py` | 3 / 5 min | This many yawns within this time count as frequent yawning (+2) |
 | `YAW_THRESHOLD` / `PITCH_THRESHOLD` | `src/vision/head_pose.py` | 25° / 20° | Head turn limits |
 | Phone confidence | `src/vision/phone_yolo.py` | 0.5 | Minimum YOLO confidence for a phone box |
 | `MOUNTED_STILL_SEC` / `MOUNTED_MAX_MOVE` | `src/brain/phone_filter.py` | 4 s / 2% of frame width | A phone that stays this still this long is treated as mounted and ignored |
@@ -478,7 +480,9 @@ It only reads the database and is reachable only from this computer.
   detected; this needs gaze tracking from the iris landmarks.
 - DeepFace finds faces on its own, so with a passenger in view the emotion
   may be read from the passenger's face.
-- The yawn count is shown on screen but not yet used in the score.
+- Anything that holds the mouth wide open for 1.5+ seconds (singing, a long
+  laugh) counts as a yawn, and three of those within 5 minutes give a
+  `Frequent yawning` warning.
 - The app doesn't know whether the car is moving, so looking back while
   reversing or using the phone while parked raise the same alerts.
 - With sunglasses, the eye check is switched off with an on-screen notice
@@ -496,7 +500,8 @@ It only reads the database and is reachable only from this computer.
 **Done:** all detection and alert logic — seconds-based timers for every sign,
 escalating and repeating alarms, per-driver calibration (eyes, mouth, head
 angle), mounted and passenger phone filtering, driver face tracking, low-light
-retry, sunglasses check, camera-loss handling and full event history.
+retry, sunglasses check, frequent-yawning warning, camera-loss handling and
+full event history.
 
 **Next:**
 

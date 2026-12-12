@@ -33,6 +33,14 @@ LOOKING_AWAY_CRITICAL_SEC = 4.0
 PHONE_WARNING_SEC = 1.0
 PHONE_DANGER_SEC = 5.0
 
+# Yawning often: one yawn can be boredom, but several close together is an
+# early sign of tiredness that usually comes before the eyes start closing.
+# 3 or more yawns within 5 minutes adds points of its own (on top of a yawn
+# happening right now), so a tired driver gets a WARNING early and any other
+# sign of trouble reaches the alarm levels sooner.
+FREQUENT_YAWN_COUNT = 3
+FREQUENT_YAWN_WINDOW_SEC = 300
+
 
 def calculate_driver_state(
     eye_result,
@@ -48,7 +56,7 @@ def calculate_driver_state(
 
     Inputs (any can be None):
         eye_result     {"closed_sec": float}
-        yawn_result    {"yawning": bool}
+        yawn_result    {"yawning": bool, "recent_yawns": int}
         phone_result   {"seen_sec": float}
         head_result    {"away_sec": float}
         emotion_result {"emotion": str}
@@ -87,6 +95,12 @@ def calculate_driver_state(
     if yawn_result and yawn_result.get("yawning", False):
         score += 2
         reasons.append("Yawning")
+        drowsy_sign = True
+
+    # Frequent Yawning (yawns started in the last FREQUENT_YAWN_WINDOW_SEC)
+    if yawn_result and yawn_result.get("recent_yawns", 0) >= FREQUENT_YAWN_COUNT:
+        score += 2
+        reasons.append("Frequent yawning")
         drowsy_sign = True
 
     # Phone Detection

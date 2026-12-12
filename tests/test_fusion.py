@@ -140,6 +140,42 @@ def test_phone_plus_looking_down_is_critical():
     assert state["cause"] == "Distraction"
 
 
+# ---------- frequent yawning ----------
+
+def test_two_recent_yawns_add_nothing():
+    state = calculate_driver_state(None, {"yawning": False, "recent_yawns": 2}, None, None, None)
+    assert state["score"] == 0
+    assert state["status"] == "SAFE"
+
+
+def test_three_yawns_in_5_min_is_a_drowsy_warning():
+    state = calculate_driver_state(None, {"yawning": False, "recent_yawns": 3}, None, None, None)
+    assert state["score"] == 2
+    assert state["status"] == "WARNING"
+    assert state["alarm"] is False
+    assert state["cause"] == "Drowsiness"
+    assert state["reasons"] == ["Frequent yawning"]
+
+
+def test_frequent_yawning_during_a_yawn_stays_a_warning():
+    state = calculate_driver_state(None, {"yawning": True, "recent_yawns": 3}, None, None, None)
+    assert state["score"] == 4
+    assert state["status"] == "WARNING"
+    assert state["reasons"] == ["Yawning", "Frequent yawning"]
+
+
+def test_frequent_yawning_makes_eye_closure_worse():
+    state = calculate_driver_state({"closed_sec": 1.5}, {"yawning": False, "recent_yawns": 4},
+                                   None, None, None)
+    assert state["score"] == 7
+    assert state["status"] == "DANGER"
+
+
+def test_old_yawn_result_without_count_still_works():
+    state = calculate_driver_state(None, {"yawning": True}, None, None, None)
+    assert state["score"] == 2
+
+
 # ---------- emotion ----------
 
 def test_angry_emotion_alone_is_warning():

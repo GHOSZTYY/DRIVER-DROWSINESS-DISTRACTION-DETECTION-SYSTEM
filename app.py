@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 import time
 import threading
+from collections import deque
 from src.vision.phone_yolo import get_detections
 from src.alerts.sos import send_sos_alert
 from src.alerts.beep import play_beep
@@ -27,7 +28,7 @@ from src.vision.eye_ear import compute_ear, LEFT_EYE, RIGHT_EYE, CLOSED_RATIO
 from src.vision.mouth_mar import compute_mar
 from src.vision.head_pose import get_pose
 from src.brain.emotion_detection import detect_emotion
-from src.brain.fusion import calculate_driver_state, PHONE_WARNING_SEC
+from src.brain.fusion import calculate_driver_state, PHONE_WARNING_SEC, FREQUENT_YAWN_WINDOW_SEC
 from src.brain.phone_filter import PhoneFilter
 
 WINDOW_NAME = "Driver Safety Co-Pilot"
@@ -124,7 +125,7 @@ def open_camera():
     return cap
 
 
-def draw_hud(frame, profile, state, current_emotion, total_yawns, fps, notices=()):
+def draw_hud(frame, profile, state, current_emotion, total_yawns, recent_yawns, fps, notices=()):
     y = 30
     cv2.putText(frame, f"Driver: {profile['driver']}  FPS: {fps}", (10, y),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
@@ -138,7 +139,7 @@ def draw_hud(frame, profile, state, current_emotion, total_yawns, fps, notices=(
         cv2.putText(frame, "Reasons: " + ", ".join(state["reasons"]), (10, y),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2)
         y += 25
-    cv2.putText(frame, f"Emotion: {current_emotion}  Total yawns: {total_yawns}", (10, y),
+    cv2.putText(frame, f"Emotion: {current_emotion}  Yawns: {total_yawns} ({recent_yawns} in last 5 min)", (10, y),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.55, (200, 200, 200), 2)
     # monitoring-quality warnings (lighting, covered eyes)
     for notice in notices:
@@ -154,6 +155,7 @@ def run_driving_loop(driver_name, profile, cap):
     session_id = start_session(driver_name)
     total_alerts = 0
     total_yawns = 0
+    yawn_times = deque()  # start times of the yawns in the last FREQUENT_YAWN_WINDOW_SEC
     is_yawning = False
     mouth_open_since = None  # time the mouth first opened yawn-wide; None otherwise
     eyes_closed_since = None  # time the eyes first closed; None while they're open
@@ -308,8 +310,12 @@ def run_driving_loop(driver_name, profile, cap):
         yawn_now = mouth_open_sec >= YAWN_MIN_SEC
         if yawn_now and not is_yawning:
             total_yawns += 1
+            yawn_times.append(time.time())
         is_yawning = yawn_now
-        yawn_result = {"mar": current_mar, "yawning": is_yawning}
+        # yawns count towards "frequent yawning" for FREQUENT_YAWN_WINDOW_SEC
+        while yawn_times and time.time() - yawn_times[0] > FREQUENT_YAWN_WINDOW_SEC:
+            yawn_times.popleft()
+        yawn_result = {"mar": current_mar, "yawning": is_yawning, "recent_yawns": len(yawn_times)}
 
         # Eyes are timed in real seconds (not frames) so the limits mean the
         # same on a fast or slow computer. With no face the timer keeps
@@ -394,7 +400,7 @@ def run_driving_loop(driver_name, profile, cap):
 
         notices = [n for n in (light_notice(light_level),
                                "EYES NOT VISIBLE (sunglasses?) - eye check off" if eyes_hidden else None) if n]
-        draw_hud(frame, profile, state, current_emotion, total_yawns, fps, notices)
+        draw_hud(frame, profile, state, current_emotion, total_yawns, len(yawn_times), fps, notices)
         if time.time() - quit_pressed_at <= QUIT_CONFIRM_SEC:
             cv2.putText(frame, "Press q again to STOP monitoring", (10, 460),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)

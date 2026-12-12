@@ -30,6 +30,7 @@ webcam and speakers.
 - [Testing individual modules](#testing-individual-modules)
 - [Automated tests](#automated-tests)
 - [Session logging (SQLite)](#session-logging-sqlite)
+- [Session history dashboard](#session-history-dashboard)
 - [Configuration and tuning](#configuration-and-tuning)
 - [Known limitations](#known-limitations)
 - [Project status](#project-status)
@@ -233,8 +234,11 @@ version of the app are ignored and the driver is asked to recalibrate.
     │   ├── beep.py             # Plays the three alert sounds
     │   ├── voice.py            # Spoken warnings
     │   └── sos.py              # SOS SMS via Twilio (early placeholder)
-    └── data/
-        └── db.py               # SQLite sessions + events
+    ├── data/
+    │   └── db.py               # SQLite sessions + events
+    └── dashboard/
+        ├── server.py           # Session history website (Flask)
+        └── templates/          # index.html (all drives), session.html (one drive)
 ```
 
 ---
@@ -338,7 +342,7 @@ python src/data/db.py                  # creates the DB and writes sample rows
 
 ## Automated tests
 
-The `tests/` folder has 76 automated tests. They need no webcam: the camera,
+The `tests/` folder has 79 automated tests. They need no webcam: the camera,
 clock and models are replaced by small stand-ins where needed.
 
 ```bash
@@ -355,6 +359,7 @@ python -m pytest -q tests
 | `test_face_choice.py` | Picking the driver's face when several faces are visible |
 | `test_head_pose.py` | Head angle relative to the calibrated position (real face points) |
 | `test_db.py` | History columns and upgrading older databases |
+| `test_dashboard.py` | Dashboard pages: status names, cause, reasons, score, camera-lost rows, older rows |
 
 Run them after every change; all of them should pass.
 
@@ -391,7 +396,27 @@ Databases created by older versions get the `cause`, `reasons` and `score`
 columns added automatically on start-up; existing rows are kept.
 
 `get_all_sessions()` and `get_events_for_session()` in `src/data/db.py` read
-the history back, ready for a dashboard.
+the history back; the dashboard below uses them.
+
+---
+
+## Session history dashboard
+
+A small website for looking back at past drives. Run it in its own terminal
+(the camera app doesn't need to be running):
+
+```bash
+python src/dashboard/server.py
+```
+
+Then open <http://127.0.0.1:5000>.
+
+- **All sessions:** driver, start and end time, number of alarms.
+- **One session:** every logged event with its time, level (`WARNING`,
+  `DANGER`, `CRITICAL` or `CAMERA LOST`), cause, reasons, score, and the
+  eye, mouth, head, phone and emotion readings at that moment.
+
+It only reads the database and is reachable only from this computer.
 
 ---
 

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Session {{ session['id'] }} — {{ session['driver_name'] }}</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f1115; color: #e6e6e6; margin: 0; padding: 24px; }
+  h1 { margin-bottom: 4px; }
+  .sub { color: #8a8f98; margin-bottom: 24px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #23262e; }
+  th { color: #8a8f98; font-weight: 600; font-size: 0.85em; text-transform: uppercase; }
+  tr:hover { background: #161920; }
+  a { color: #6ea8fe; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .back { display: inline-block; margin-bottom: 20px; }
+  .badge { padding: 2px 8px; border-radius: 4px; font-size: 0.85em; font-weight: 600; }
+  .badge-low { background: #3a3f2a; color: #c9d97a; }
+  .badge-camera { background: #2a2f4d; color: #9fb4ff; }
+  .badge-medium { background: #4d3a1a; color: #ffb74d; }
+  .badge-critical { background: #4d1a1a; color: #ff6b6b; }
+  .phone-yes { color: #ff6b6b; font-weight: 600; }
+  .phone-no { color: #8a8f98; }
+  .empty { color: #8a8f98; padding: 40px 0; text-align: center; }
+  .reasons { color: #b8bcc4; font-size: 0.9em; }
+</style>
+</head>
+<body>
+  <a class="back" href="{{ url_for('index') }}">&larr; All sessions</a>
+  <h1>Session {{ session['id'] }} — {{ session['driver_name'] }}</h1>
+  {# alert_level is stored as the beep level; show the status names the app uses #}
+  {% set status_name = {'low': 'WARNING', 'medium': 'DANGER', 'critical': 'CRITICAL'} %}
+  <p class="sub">
+    Started {{ session['started_at'][:19]|replace('T', ' ') }}
+    {% if session['ended_at'] %} · Ended {{ session['ended_at'][:19]|replace('T', ' ') }}{% endif %}
+    · {{ session['total_alerts'] }} total alert(s)
+  </p>
+
+  {% if events %}
+  <table>
+    <thead>
+      <tr>
+        <th>Time</th><th>Level</th><th>Cause</th><th>Reasons</th><th>Score</th><th>EAR</th><th>MAR</th><th>Yaw</th><th>Phone</th><th>Emotion</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in events %}
+      <tr>
+        <td>{{ e['timestamp'][:19]|replace('T', ' ') }}</td>
+        {% if e['cause'] == 'Camera' %}
+        <td><span class="badge badge-camera">CAMERA LOST</span></td>
+        {% else %}
+        <td><span class="badge badge-{{ e['alert_level'] }}">{{ status_name.get(e['alert_level'], e['alert_level']) }}</span></td>
+        {% endif %}
+        <td>{{ e['cause'] or '—' }}</td>
+        <td class="reasons">{{ e['reasons'] or '—' }}</td>
+        <td>{{ e['score'] if e['score'] is not none else '—' }}</td>
+        <td>{{ '%.3f'|format(e['ear_score']) if e['ear_score'] is not none else '—' }}</td>
+        <td>{{ '%.3f'|format(e['mar_score']) if e['mar_score'] is not none else '—' }}</td>
+        <td>{{ '%.1f'|format(e['yaw_angle']) if e['yaw_angle'] is not none else '—' }}</td>
+        <td class="{{ 'phone-yes' if e['phone_detected'] else 'phone-no' }}">{{ 'Yes' if e['phone_detected'] else 'No' }}</td>
+        <td>{{ e['emotion_label'] or '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No alert events in this session.</p>
+  {% endif %}
+</body>
+</html>

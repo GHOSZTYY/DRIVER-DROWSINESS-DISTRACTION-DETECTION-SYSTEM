@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Driver Safety — Session History</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f1115; color: #e6e6e6; margin: 0; padding: 24px; }
+  h1 { margin-bottom: 4px; }
+  .sub { color: #8a8f98; margin-bottom: 24px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #23262e; }
+  th { color: #8a8f98; font-weight: 600; font-size: 0.85em; text-transform: uppercase; }
+  tr:hover { background: #161920; }
+  a { color: #6ea8fe; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .alerts-0 { color: #4caf50; }
+  .alerts-some { color: #ff9800; }
+  .empty { color: #8a8f98; padding: 40px 0; text-align: center; }
+  .live { color: #4caf50; font-weight: 600; }
+</style>
+</head>
+<body>
+  <h1>Driver Safety — Session History</h1>
+  <p class="sub">{{ sessions|length }} session(s) recorded</p>
+
+  {% if sessions %}
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th><th>Driver</th><th>Started</th><th>Ended</th><th>Total Alerts</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in sessions %}
+      <tr>
+        <td>{{ s['id'] }}</td>
+        <td>{{ s['driver_name'] }}</td>
+        <td>{{ s['started_at'][:19]|replace('T', ' ') }}</td>
+        <td>{% if s['ended_at'] %}{{ s['ended_at'][:19]|replace('T', ' ') }}{% else %}<span class="live">in progress</span>{% endif %}</td>
+        <td class="{{ 'alerts-0' if s['total_alerts'] == 0 else 'alerts-some' }}">
+          <a href="{{ url_for('session_detail', session_id=s['id']) }}">{{ s['total_alerts'] }}</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No sessions yet — run the main app and drive a session first.</p>
+  {% endif %}
+</body>
+</html>

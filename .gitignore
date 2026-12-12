@@ -1,8 +1,12 @@
-venv/ 
-__pycache__/ 
-.env 
-*.db 
-*.pt 
-*.pyc 
+venv/
+.venv/
+__pycache__/
+.env
+*.db
+*.pt
+*.task
+*.pyc
 .DS_Store
-data/
+# runtime data (driver profiles, session database) - only the top-level folder,
+# not the src/data/ code package
+/data/

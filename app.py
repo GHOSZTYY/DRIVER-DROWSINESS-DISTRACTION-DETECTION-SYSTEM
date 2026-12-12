@@ -78,6 +78,14 @@ CAMERA_VOICE = "Warning. The driver monitoring camera is disconnected."
 # key press can't switch it off.
 QUIT_CONFIRM_SEC = 3.0
 
+# Sunglasses / covered eyes switch the eye check off. A line on the screen is
+# easy to miss while driving, so the driver is also told out loud - once the
+# eyes have stayed hidden for a few seconds (not on a one-frame flicker), and
+# then at most once a minute while it lasts.
+EYES_HIDDEN_NOTICE_AFTER_SEC = 3.0
+EYES_HIDDEN_NOTICE_REPEAT_SEC = 60.0
+EYES_HIDDEN_VOICE = "Notice. The camera cannot see your eyes, so eye monitoring is paused."
+
 # YOLO often misses a held phone for a frame or two, so the phone timer only
 # resets after the phone has been gone this long.
 PHONE_GRACE_SEC = 1.0
@@ -86,12 +94,14 @@ _voice_thread = None
 
 
 def speak_async(message):
-    """Fire voice alert on a background thread so it never blocks the camera loop."""
+    """Fire voice alert on a background thread so it never blocks the camera loop.
+    Returns False (and says nothing) if another message is still being spoken."""
     global _voice_thread
     if _voice_thread is not None and _voice_thread.is_alive():
-        return  # already speaking, don't stack requests
+        return False  # already speaking, don't stack requests
     _voice_thread = threading.Thread(target=speak_warning, args=(message,), daemon=True)
     _voice_thread.start()
+    return True
 
 
 _emotion_thread = None
@@ -169,6 +179,8 @@ def run_driving_loop(driver_name, profile, cap):
     last_emotion_at = float("-inf")
     head_baseline = {"pitch": profile["pitch_mean"], "yaw": profile["yaw_mean"]}
     no_face_since = None  # time the face was first lost; None while it's visible
+    eyes_hidden_since = None  # time the eyes were first not visible (sunglasses)
+    last_eyes_notice_at = float("-inf")
     away_since = None     # time the head first turned away; None while facing the road
     phone_since = None    # time a phone was first seen; None when no phone
     phone_last_seen = None
@@ -201,8 +213,7 @@ def run_driving_loop(driver_name, profile, cap):
             if now - last_beep_at >= CAMERA_BEEP_SEC:
                 play_beep("critical")
                 last_beep_at = now
-            if now - last_voice_at >= VOICE_REPEAT_SEC:
-                speak_async(CAMERA_VOICE)
+            if now - last_voice_at >= VOICE_REPEAT_SEC and speak_async(CAMERA_VOICE):
                 last_voice_at = now
             if now - last_camera_retry >= CAMERA_RETRY_SEC:
                 last_camera_retry = now
@@ -232,6 +243,11 @@ def run_driving_loop(driver_name, profile, cap):
         landmarks, light_level = detect_face(frame, get_landmarks)
         # sunglasses: the eye check can't see the eyes, so it's switched off
         eyes_hidden = eyes_covered(frame, landmarks)
+        if eyes_hidden:
+            if eyes_hidden_since is None:
+                eyes_hidden_since = time.time()
+        else:
+            eyes_hidden_since = None
 
         if landmarks:
             no_face_since = None
@@ -363,10 +379,18 @@ def run_driving_loop(driver_name, profile, cap):
             play_beep(level)
             last_beep_at = now
 
-        # Spoken warning repeats while CRITICAL lasts
-        if status == "CRITICAL" and now - last_voice_at >= VOICE_REPEAT_SEC:
-            speak_async(VOICE_WARNING)
+        # Spoken warning repeats while CRITICAL lasts. If another message is
+        # still being spoken it's retried on the next frame, not skipped.
+        if status == "CRITICAL" and now - last_voice_at >= VOICE_REPEAT_SEC and speak_async(VOICE_WARNING):
             last_voice_at = now
+
+        # Eyes not visible (sunglasses): say so out loud, but never while an
+        # alarm is going (the alarm message matters more).
+        if (eyes_hidden_since is not None
+                and now - eyes_hidden_since >= EYES_HIDDEN_NOTICE_AFTER_SEC
+                and now - last_eyes_notice_at >= EYES_HIDDEN_NOTICE_REPEAT_SEC
+                and not state["alarm"] and speak_async(EYES_HIDDEN_VOICE)):
+            last_eyes_notice_at = now
 
         # SOS: unchanged — fires on every entry into CRITICAL (to be reworked
         # together with the SOS feature).

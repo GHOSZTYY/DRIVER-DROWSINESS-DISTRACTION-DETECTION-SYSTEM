@@ -60,7 +60,9 @@ boost). The screen shows `Low light` below brightness 80/255 and
 `TOO DARK - monitoring unreliable` below 25. If both eye areas are much darker
 than the cheeks (sunglasses), the eye-closure check is switched off and the
 screen says `EYES NOT VISIBLE`; the face, head, yawn and phone checks keep
-working.
+working. Once the eyes have been hidden for 3 seconds, a voice also says that
+eye monitoring is paused. It repeats at most once a minute while the eyes
+stay hidden, and never talks over an alarm.
 
 ---
 
@@ -441,6 +443,7 @@ It only reads the database and is reachable only from this computer.
 | `YAWN_MIN_MAR` / `YAWN_ABOVE_BASELINE` | `app.py` | 0.32 / +0.25 | Mouth openness that counts as yawn-wide |
 | `YAWN_MIN_SEC` | `app.py` | 1.5 s | How long the mouth must stay yawn-wide (filters out talking) |
 | `YAWN_EYE_IGNORE_SEC` | `app.py` | 6 s | Eye closure is ignored this long during a yawn (eyes squint when yawning) |
+| `EYES_HIDDEN_NOTICE_AFTER_SEC` / `EYES_HIDDEN_NOTICE_REPEAT_SEC` | `app.py` | 3 s / 60 s | Eyes hidden (sunglasses) this long before the spoken notice, and how often it may repeat |
 | `FREQUENT_YAWN_COUNT` / `FREQUENT_YAWN_WINDOW_SEC` | `src/brain/fusion.py` | 3 / 5 min | This many yawns within this time count as frequent yawning (+2) |
 | `YAW_THRESHOLD` / `PITCH_THRESHOLD` | `src/vision/head_pose.py` | 25° / 20° | Head turn limits |
 | Phone confidence | `src/vision/phone_yolo.py` | 0.5 | Minimum YOLO confidence for a phone box |
@@ -483,8 +486,6 @@ It only reads the database and is reachable only from this computer.
   `Frequent yawning` warning.
 - The app doesn't know whether the car is moving, so looking back while
   reversing or using the phone while parked raise the same alerts.
-- With sunglasses, the eye check is switched off with an on-screen notice
-  only (no sound).
 - Anyone can type another driver's name and use their profile.
 - Thresholds come from reasoning and tests on real face photos; accuracy has
   not yet been measured on live driving video.
@@ -498,7 +499,7 @@ It only reads the database and is reachable only from this computer.
 **Done:** all detection and alert logic — seconds-based timers for every sign,
 escalating and repeating alarms, per-driver calibration (eyes, mouth, head
 angle), mounted and passenger phone filtering, driver face tracking, low-light
-retry, sunglasses check, frequent-yawning warning, driver-only emotion
+retry, sunglasses check with a spoken notice, frequent-yawning warning, driver-only emotion
 reading, camera-loss handling and full event history.
 
 **Next:**

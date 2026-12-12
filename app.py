@@ -23,7 +23,7 @@ from src.data.db import create_tables, start_session, log_event, end_session
 # --- IMPORT TEAM AI MODELS ---
 from src.vision.face_mesh import get_landmarks, reset as reset_face_tracking
 from src.vision.lighting import detect_face, eyes_covered, light_notice
-from src.vision.eye_ear import compute_ear, LEFT_EYE, RIGHT_EYE
+from src.vision.eye_ear import compute_ear, LEFT_EYE, RIGHT_EYE, CLOSED_RATIO
 from src.vision.mouth_mar import compute_mar
 from src.vision.head_pose import get_pose
 from src.brain.emotion_detection import detect_emotion
@@ -317,7 +317,7 @@ def run_driving_loop(driver_name, profile, cap):
         # doesn't wipe the evidence.
         squinting_from_yawn = mouth_open_since is not None and mouth_open_sec < YAWN_EYE_IGNORE_SEC
         if current_ear is not None and not eyes_hidden:
-            if current_ear < (profile['ear_mean'] * 0.8) and not squinting_from_yawn:
+            if current_ear < (profile['ear_mean'] * CLOSED_RATIO) and not squinting_from_yawn:
                 if eyes_closed_since is None:
                     eyes_closed_since = time.time()
             else:

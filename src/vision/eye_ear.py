@@ -5,15 +5,9 @@ from scipy.spatial.distance import euclidean
 LEFT_EYE  = [362, 385, 387, 263, 373, 380]
 RIGHT_EYE = [33,  160, 158, 133, 153, 144]
 
-# How many consecutive frames eye must be closed to count as drowsy
-# 45 frames ≈ 1.5 seconds at 30 FPS
-EAR_THRESHOLD   = 0.25
-CLOSED_FRAMES   = 45
-
-# Track how many frames eyes have been closed (persists between calls)
-_closed_counter = 0
-_blink_count    = 0
-_was_closed     = False   # helps detect a completed blink
+# Eyes count as closing below this share of the driver's calibrated EAR
+# (the same rule app.py uses)
+CLOSED_RATIO = 0.8
 
 
 def compute_ear(landmarks, eye_indexes):
@@ -42,68 +36,27 @@ def compute_ear(landmarks, eye_indexes):
     return round(ear, 4)
 
 
-def detect_drowsy(landmarks):
-    """
-    Check both eyes and decide if the driver is drowsy.
-
-    Input:  landmarks — dict from get_landmarks(), or None
-    Output: dict {
-                ear:         float  — average EAR of both eyes,
-                drowsy:      bool   — True if eyes closed 1.5s+,
-                blink_count: int    — total blinks this session
-            }
-            OR None if landmarks is None
-    """
-    global _closed_counter, _blink_count, _was_closed
-
-    if landmarks is None:
-        return None
-
-    # Compute EAR for each eye then average them
-    left_ear  = compute_ear(landmarks, LEFT_EYE)
-    right_ear = compute_ear(landmarks, RIGHT_EYE)
-    avg_ear   = (left_ear + right_ear) / 2.0
-
-    eyes_closed = avg_ear < EAR_THRESHOLD
-
-    if eyes_closed:
-        _closed_counter += 1
-        _was_closed = True
-    else:
-        # Eyes just reopened — count it as a blink if it was brief
-        if _was_closed and _closed_counter < CLOSED_FRAMES:
-            _blink_count += 1
-        _closed_counter = 0
-        _was_closed = False
-
-    drowsy = _closed_counter >= CLOSED_FRAMES
-
-    return {
-        "ear":         round(avg_ear, 4),
-        "drowsy":      drowsy,
-        "blink_count": _blink_count
-    }
-
-
-def reset():
-    """Reset all counters — call this when a new session starts."""
-    global _closed_counter, _blink_count, _was_closed
-    _closed_counter = 0
-    _blink_count    = 0
-    _was_closed     = False
-
-
-# Test: run this file directly to see EAR values live
+# Test: run this file directly to see EAR values live.
+# The first 3 seconds record your normal open-eye EAR (like calibration),
+# then it shows how long your eyes have been closed, with the app's limits.
 if __name__ == "__main__":
     import cv2
     import sys
     import os
+    import time
     sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..'))
     from src.vision.webcam import get_frame, cap
     from src.vision.face_mesh import get_landmarks
+    from src.brain.fusion import EYES_CLOSED_DANGER_SEC, EYES_CLOSED_CRITICAL_SEC
 
     print("EAR detector running... Press Q to quit.")
-    print("Close your eyes for 1.5 seconds to trigger DROWSY alert.")
+    print("Keep your eyes open normally for the first 3 seconds.")
+
+    start = time.time()
+    samples = []
+    baseline = None
+    closed_since = None
+    blinks = 0
 
     while True:
         frame = get_frame()
@@ -111,16 +64,39 @@ if __name__ == "__main__":
             continue
 
         landmarks = get_landmarks(frame)
-        result    = detect_drowsy(landmarks)
+        ear = None
+        if landmarks:
+            ear = (compute_ear(landmarks, LEFT_EYE) + compute_ear(landmarks, RIGHT_EYE)) / 2.0
 
-        if result:
-            color = (0, 0, 255) if result["drowsy"] else (0, 255, 0)
-            label = "DROWSY!" if result["drowsy"] else "Awake"
-            cv2.putText(frame, f"EAR: {result['ear']}  |  {label}  |  Blinks: {result['blink_count']}",
-                        (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+        if baseline is None:
+            if ear is not None:
+                samples.append(ear)
+            cv2.putText(frame, f"Eyes open normally... {3 - (time.time() - start):.1f}s",
+                        (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
+            if time.time() - start >= 3 and samples:
+                baseline = float(np.median(samples))
+                print(f"Normal open-eye EAR = {baseline:.3f}")
+        elif ear is None:
+            cv2.putText(frame, "No face detected", (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
         else:
-            cv2.putText(frame, "No face detected",
-                        (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+            if ear < baseline * CLOSED_RATIO:
+                closed_since = closed_since or time.time()
+            else:
+                if closed_since and time.time() - closed_since < EYES_CLOSED_DANGER_SEC:
+                    blinks += 1
+                closed_since = None
+            closed_sec = time.time() - closed_since if closed_since else 0.0
+
+            if closed_sec >= EYES_CLOSED_CRITICAL_SEC:
+                label, color = f"CLOSED {closed_sec:.1f}s -> CRITICAL", (0, 0, 255)
+            elif closed_sec >= EYES_CLOSED_DANGER_SEC:
+                label, color = f"CLOSED {closed_sec:.1f}s -> DANGER", (0, 128, 255)
+            elif closed_since:
+                label, color = f"closed {closed_sec:.1f}s", (0, 200, 255)
+            else:
+                label, color = "Awake", (0, 255, 0)
+            cv2.putText(frame, f"EAR: {ear:.3f} (normal {baseline:.3f})  |  {label}  |  Blinks: {blinks}",
+                        (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
 
         cv2.imshow("EAR Test", frame)
         if cv2.waitKey(1) & 0xFF == ord('q'):

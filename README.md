@@ -226,7 +226,6 @@ version of the app are ignored and the driver is asked to recalibrate.
     │   ├── lighting.py         # Low-light retry, darkness warning, sunglasses check
     │   └── calibration.py      # Per-driver baseline recording and loading
     ├── brain/
-    │   ├── phone_detector.py   # Frame-count phone flag (used by phone_yolo.py's test mode)
     │   ├── phone_filter.py     # Ignores mounted phones and the passenger's phone
     │   ├── emotion_detection.py# DeepFace dominant emotion
     │   └── fusion.py           # Weighted score -> SAFE / WARNING / DANGER / CRITICAL
@@ -323,15 +322,17 @@ Start-up takes around 15 seconds while TensorFlow, DeepFace and YOLO load.
 
 ## Testing individual modules
 
-Most modules have a small live test you can run on its own:
+Most modules have a small live test you can run on its own. The eye and
+head-pose tests first record your normal position for 3 seconds (like a
+short calibration), then use the same rules and limits as the app:
 
 ```bash
 python src/vision/webcam.py            # raw webcam feed
 python src/vision/face_mesh.py         # landmarks drawn on your face
-python src/vision/eye_ear.py           # live EAR + blink count
+python src/vision/eye_ear.py           # live EAR, eyes-closed timer, blink count
 python src/vision/mouth_mar.py         # live MAR + yawn flag
-python src/vision/head_pose.py         # live yaw / pitch / roll
-python src/vision/phone_yolo.py        # phone detection
+python src/vision/head_pose.py         # live yaw / pitch / roll + looking-away timer
+python src/vision/phone_yolo.py        # phone detection with the mounted/passenger filter
 python src/alerts/beep.py              # plays the medium alert
 python src/alerts/voice.py             # speaks a test warning
 python src/alerts/sos.py               # sends a test SMS (needs .env)
@@ -342,7 +343,7 @@ python src/data/db.py                  # creates the DB and writes sample rows
 
 ## Automated tests
 
-The `tests/` folder has 79 automated tests. They need no webcam: the camera,
+The `tests/` folder has 80 automated tests. They need no webcam: the camera,
 clock and models are replaced by small stand-ins where needed.
 
 ```bash
@@ -435,12 +436,11 @@ It only reads the database and is reachable only from this computer.
 | `EPISODE_END_SEC` | `app.py` | 3 s | Calm time before a new alert is logged again |
 | `EMOTION_EVERY_SEC` | `app.py` | 2 s | How often DeepFace runs (in the background) |
 | `EMOTION_MAX_AGE_SEC` | `app.py` | 6 s | A confirmed emotion falls back to neutral if not confirmed again within this time |
-| EAR ratio | `app.py` | 0.8 × baseline | Below this counts as closing |
+| `CLOSED_RATIO` | `src/vision/eye_ear.py` | 0.8 × baseline | Eye openness below this counts as closing |
 | `YAWN_MIN_MAR` / `YAWN_ABOVE_BASELINE` | `app.py` | 0.32 / +0.25 | Mouth openness that counts as yawn-wide |
 | `YAWN_MIN_SEC` | `app.py` | 1.5 s | How long the mouth must stay yawn-wide (filters out talking) |
 | `YAWN_EYE_IGNORE_SEC` | `app.py` | 6 s | Eye closure is ignored this long during a yawn (eyes squint when yawning) |
 | `YAW_THRESHOLD` / `PITCH_THRESHOLD` | `src/vision/head_pose.py` | 25° / 20° | Head turn limits |
-| `CAMERA_PITCH_OFFSET` | `src/vision/head_pose.py` | 25° | Only used by `head_pose.py`'s own test mode; the app uses each driver's calibrated head angle instead |
 | Phone confidence | `src/vision/phone_yolo.py` | 0.5 | Minimum YOLO confidence for a phone box |
 | `MOUNTED_STILL_SEC` / `MOUNTED_MAX_MOVE` | `src/brain/phone_filter.py` | 4 s / 2% of frame width | A phone that stays this still this long is treated as mounted and ignored |
 | `PHONE_REACH` | `src/brain/phone_filter.py` | 1 face width | Phones further than this to the side of the driver's face are ignored (passenger) |

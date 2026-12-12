@@ -36,7 +36,12 @@ def compute_mar(landmarks):
 
 def detect_yawn(mar, threshold=0.32):
     """
-    Detect if the driver is yawning
+    Detect if the driver is yawning.
+
+    NOTE: standalone/manual-test utility only (used by this file's own
+    `if __name__ == "__main__":` block) — app.py's main driving loop does
+    NOT call this. The app has its own yawn check: MAR above
+    max(0.32, the driver's calibrated baseline + 0.25), held for 1.5 s.
     """
 
     yawning = mar > threshold

@@ -264,8 +264,8 @@ def run_driving_loop(driver_name, profile, cap):
         if time.time() - emotion_confirmed_at > EMOTION_MAX_AGE_SEC:
             current_emotion = "neutral"
 
-        # Phone detection: no real object-detection model wired in yet —
-        # kept as an always-empty placeholder on purpose (tracked separately).
+        # Phone detection: real YOLOv8 model (yolov8n.pt), restricted to the
+        # "cell phone" class — see src/vision/phone_yolo.py.
         # get_detections already keeps only "cell phone" boxes at confidence 0.5+.
         # Timed in seconds, with a short grace period for missed frames.
         raw_detections = get_detections(frame)
